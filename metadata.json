@@ -1,0 +1,6 @@
+{
+  "name": "3D CAD LAB — Engine Valve Mechanism Simulator",
+  "description": "Simulator 3D mekanisme katup mesin 4-tak (OHV vs SOHC vs DOHC) berbasis Three.js dan WebGL dengan analisis kinematika, grafik real-time, inspeksi CAD, dan laboratorium eksperimen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
