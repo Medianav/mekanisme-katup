@@ -4641,9 +4641,26 @@ const TimingSystem = (() => {
       // Dual cam (DOHC)
       const cL = camPositions[0];
       const cR = camPositions[1];
+      const pBotX = crankPos.x - crankR;
+      const pBotY = crankPos.y;
+      const pTopX = cL.x - camR;
+      const pTopY = cL.y;
+      loopPts.push(new THREE.Vector3(pBotX, pBotY, zOffset));
+      if (idlerPos && idlerPos.x < pBotX) {
+        const dx = pTopX - pBotX;
+        const dy = pTopY - pBotY;
+        const len = Math.hypot(dx, dy) || 1;
+        const outNx = -dy / len;
+        const outNy = dx / len;
+        const contactOffset = 0.16 + 0.036; // idler radius + chain tube radius
+        loopPts.push(new THREE.Vector3(
+          idlerPos.x - outNx * contactOffset,
+          idlerPos.y - outNy * contactOffset,
+          zOffset
+        ));
+      }
       loopPts.push(
-        new THREE.Vector3(crankPos.x - crankR, crankPos.y, zOffset),
-        new THREE.Vector3(cL.x - camR, cL.y, zOffset),
+        new THREE.Vector3(pTopX, pTopY, zOffset),
         new THREE.Vector3(cL.x, cL.y + camR, zOffset),
         new THREE.Vector3(cR.x, cR.y + camR, zOffset),
         new THREE.Vector3(cR.x + camR, cR.y, zOffset),
@@ -4681,7 +4698,7 @@ const TimingSystem = (() => {
 
     timingSys.crankGear.rotation.z = -crankRad;
     timingSys.camGears.forEach(g => { g.rotation.z = -camRad; });
-    if (timingSys.idlerMesh) timingSys.idlerMesh.rotation.z = -crankRad * 1.4;
+    if (timingSys.idlerMesh) timingSys.idlerMesh.rotation.z = crankRad * 1.5;
 
     timingSys.group.position.z = explodedFactor * 0.55;
 
@@ -5121,10 +5138,33 @@ const DOHCMechanism = (() => {
     root.add(camInGroup, camExGroup);
 
     // Dual-cam Timing Drive (clear in front of block, cooling fins & cylinder head)
+    // Position tensioner on the outer (-X) edge of the left timing chain run, never in the middle
+    const crankR = 0.24;
+    const camR = 0.48;
+    const idlerR = 0.16;
+    const chainTubeR = 0.036;
+    const pBotX = -crankR;
+    const pBotY = 0;
+    const pTopX = camInX - camR;
+    const pTopY = camY;
+    const spanDx = pTopX - pBotX;
+    const spanDy = pTopY - pBotY;
+    const spanLen = Math.hypot(spanDx, spanDy) || 1;
+    const outNx = -spanDy / spanLen;
+    const outNy = spanDx / spanLen;
+    const tSpan = 0.55;
+    const pressIn = 0.05;
+    const touchX = pBotX + spanDx * tSpan - outNx * pressIn;
+    const touchY = pBotY + spanDy * tSpan - outNy * pressIn;
+    const dohcTensionerPos = new THREE.Vector2(
+      touchX + outNx * (idlerR + chainTubeR),
+      touchY + outNy * (idlerR + chainTubeR)
+    );
+
     timingSys = TimingSystem.buildTimingDrive({
       crankPos: new THREE.Vector2(0, 0),
       camPositions: [new THREE.Vector2(camInX, camY), new THREE.Vector2(camExX, camY)],
-      idlerPos: new THREE.Vector2(0, camY * 0.56),
+      idlerPos: dohcTensionerPos,
       beltMode: false, zOffset: timingZ
     });
     root.add(timingSys.group);
