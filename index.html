@@ -1702,7 +1702,7 @@ const GeometryFactory = (() => {
     return geo;
   }
 
-  function createDomedCoverGeometry(width, height, depth, bevel = 0.04) {
+  function createDomedCoverGeometry(width, height, depth, bevel = 0.04, twinCam = false) {
     const bw = Math.max(0.2, width - bevel * 2);
     const bh = Math.max(0.15, height - bevel * 2);
     const bd = Math.max(0.06, depth - bevel * 2);
@@ -1713,10 +1713,19 @@ const GeometryFactory = (() => {
     shape.moveTo(x0 + rBot, y0);
     shape.lineTo(x0 + bw - rBot, y0);
     shape.quadraticCurveTo(x0 + bw, y0, x0 + bw, y0 + rBot);
-    shape.lineTo(x0 + bw * 0.94, y0 + bh * 0.62);
-    shape.quadraticCurveTo(x0 + bw * 0.88, y0 + bh, x0 + bw * 0.68, y0 + bh);
-    shape.lineTo(x0 + bw * 0.32, y0 + bh);
-    shape.quadraticCurveTo(x0 + bw * 0.12, y0 + bh, x0 + bw * 0.06, y0 + bh * 0.62);
+    if (twinCam) {
+      shape.lineTo(x0 + bw * 0.975, y0 + bh * 0.72);
+      shape.quadraticCurveTo(x0 + bw * 0.945, y0 + bh, x0 + bw * 0.82, y0 + bh);
+      shape.lineTo(x0 + bw * 0.62, y0 + bh);
+      shape.quadraticCurveTo(x0 + bw * 0.50, y0 + bh * 0.93, x0 + bw * 0.38, y0 + bh);
+      shape.lineTo(x0 + bw * 0.18, y0 + bh);
+      shape.quadraticCurveTo(x0 + bw * 0.055, y0 + bh, x0 + bw * 0.025, y0 + bh * 0.72);
+    } else {
+      shape.lineTo(x0 + bw * 0.94, y0 + bh * 0.62);
+      shape.quadraticCurveTo(x0 + bw * 0.88, y0 + bh, x0 + bw * 0.68, y0 + bh);
+      shape.lineTo(x0 + bw * 0.32, y0 + bh);
+      shape.quadraticCurveTo(x0 + bw * 0.12, y0 + bh, x0 + bw * 0.06, y0 + bh * 0.62);
+    }
     shape.lineTo(x0, y0 + rBot);
     shape.quadraticCurveTo(x0, y0, x0 + rBot, y0);
 
@@ -2958,7 +2967,7 @@ const EngineBlockSystem = (() => {
 
     const headW = config === 'OHV'
       ? Math.max(3.04, finOuterR * 2 + 0.72)
-      : (config === 'DOHC' ? Math.max(2.95, finOuterR * 2 + 0.55) : Math.max(2.72, finOuterR * 2 + 0.32));
+      : (config === 'DOHC' ? Math.max(3.16, finOuterR * 2 + 0.68) : Math.max(2.72, finOuterR * 2 + 0.32));
     const headH = config === 'OHV' ? 1.12 : 1.35;
     const headD = Math.max(2.04, finOuterR * 2 + 0.07);
     const headCenterX = config === 'OHV' ? -0.26 : 0;
@@ -3162,9 +3171,18 @@ const EngineBlockSystem = (() => {
 
     const coverFullD = headD * 0.92;
     const coverCutD = 0.34;
-    const coverH = config === 'DOHC' ? 0.72 : 0.56;
+    const dohcMaxCamR = 0.20 + (params.maxValveLift || 10.5) * 0.02;
+    const coverH = config === 'DOHC'
+      ? Math.max(1.08, (1.674 + dohcMaxCamR + 0.24) - headH)
+      : 0.56;
     const coverMesh = new THREE.Mesh(
-      GeometryFactory.createDomedCoverGeometry(headW * 0.94, coverH, isCutaway ? coverCutD : coverFullD, 0.045),
+      GeometryFactory.createDomedCoverGeometry(
+        headW * 0.94,
+        coverH,
+        isCutaway ? coverCutD : coverFullD,
+        0.045,
+        config === 'DOHC'
+      ),
       MaterialLibrary.get('valveCover')
     );
     coverMesh.position.set(
