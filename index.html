@@ -98,7 +98,7 @@
       color: #ffffff; border: 1px solid rgba(103, 232, 249, 0.32);
       box-shadow: 0 6px 16px rgba(6, 182, 212, 0.24);
     }
-    .brand-icon-box svg { width: 17px; height: 17px; color: #ffffff; }
+    .brand-icon-box svg { width: 20px; height: 20px; color: #ffffff; }
     .title-stack { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
     .title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .title-main {
@@ -360,7 +360,16 @@
     #viewport-wrap.canvas-faux-fullscreen #btn-exit-canvas-fullscreen {
       display: inline-flex;
     }
-    #webgl-container { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #webgl-container {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      cursor: grab; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent; touch-action: none; outline: none;
+    }
+    #webgl-container canvas {
+      display: block; cursor: grab; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent; touch-action: none; outline: none;
+    }
+    #webgl-container canvas:active { cursor: grabbing; }
     #labels-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 8; }
 
     .cad-label-3d {
@@ -696,7 +705,7 @@
     }
     @media (max-width: 639px) {
       .brand-icon-box { width: 32px; height: 32px; }
-      .brand-icon-box svg { width: 15px; height: 15px; }
+      .brand-icon-box svg { width: 18px; height: 18px; }
       .title-main { font-size: 12px; }
       .title-sub { font-size: 10px; }
       .mech-switcher { height: 32px; padding: 2px; }
@@ -743,9 +752,15 @@
   <header id="app-header">
     <div class="header-left">
       <div class="brand-icon-box" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <!-- Pengunci Atas -->
+          <line x1="7" y1="3" x2="17" y2="3" />
+          <!-- Pegas Katup -->
+          <path d="M8 6.5 L16 8.5 L8 10.5 L16 12.5" />
+          <!-- Batang Katup -->
+          <line x1="12" y1="3" x2="12" y2="16" stroke-width="2.5" />
+          <!-- Kepala Katup -->
+          <polygon points="12,15 5,20 19,20" fill="currentColor" />
         </svg>
       </div>
       <div class="title-stack">
@@ -1742,8 +1757,8 @@ const GeometryFactory = (() => {
     return geo;
   }
 
-  function createHollowedHeadGeometry(width, height, depth, radius = 0.18, holesLeft = [], holesRight = []) {
-    // Watertight rounded cylinder head shell extruded along X with real circular port cutouts on -X and +X faces
+  function createHollowedHeadGeometry(width, height, depth, radius = 0.18, holesLeft = [], holesRight = [], verticalHole = null) {
+    // Watertight rounded cylinder head shell extruded along X with circular port cutouts and optional vertical OHV pushrod passage
     const hw = width / 2, hh = height / 2, hd = depth / 2;
     const rTop = Math.min(radius, hh * 0.45, hd * 0.45);
     const rBot = Math.min(0.035, rTop); // flat machined mating deck on bottom face
@@ -1769,23 +1784,35 @@ const GeometryFactory = (() => {
       uvs.push(au, av, bu, bv, cu, cv);
     };
 
-    // 1. Wrap-around Top, Bottom, Front (+Z), Rear (-Z) outer surface
+    // 1. Wrap-around Top, Bottom, Front (+Z), Rear (-Z) outer surface (skip flat top/bottom if verticalHole opens them)
     const n = perim.length;
     for (let i = 0; i < n; i++) {
       const p0 = perim[i];
       const p1 = perim[(i + 1) % n];
+      if (verticalHole) {
+        const isTopFlat = Math.abs(p0.y - hh) < 1e-4 && Math.abs(p1.y - hh) < 1e-4;
+        const isBotFlat = Math.abs(p0.y + hh) < 1e-4 && Math.abs(p1.y + hh) < 1e-4;
+        if (isTopFlat || isBotFlat) continue;
+      }
       const v0 = i / n, v1 = (i + 1) / n;
       pushTri(-hw, p0.y, p0.z, 0, v0, hw, p0.y, p0.z, 1, v0, -hw, p1.y, p1.z, 0, v1);
       pushTri(hw, p0.y, p0.z, 1, v0, hw, p1.y, p1.z, 1, v1, -hw, p1.y, p1.z, 0, v1);
     }
 
     // 2. Left (-X) & Right (+X) side plates with real circular port holes
-    const addSidePlate = (xVal, holes, flipWinding) => {
+    const addSidePlate = (xVal, holes, flipWinding, zMinLim = null, zMaxLim = null) => {
       const shape = new THREE.Shape();
-      perim.forEach((p, idx) => {
-        if (idx === 0) shape.moveTo(p.z, p.y);
-        else shape.lineTo(p.z, p.y);
-      });
+      if (zMinLim !== null && zMaxLim !== null) {
+        shape.moveTo(zMinLim, -hh);
+        shape.lineTo(zMaxLim, -hh);
+        shape.lineTo(zMaxLim, hh);
+        shape.lineTo(zMinLim, hh);
+      } else {
+        perim.forEach((p, idx) => {
+          if (idx === 0) shape.moveTo(p.z, p.y);
+          else shape.lineTo(p.z, p.y);
+        });
+      }
       shape.closePath();
       holes.forEach(h => {
         const hole = new THREE.Path();
@@ -1807,10 +1834,12 @@ const GeometryFactory = (() => {
         const au = uv ? uv.getX(i0) : 0, av = uv ? uv.getY(i0) : 0;
         const bu = uv ? uv.getX(i1) : 0, bv = uv ? uv.getY(i1) : 0;
         const cu = uv ? uv.getX(i2) : 0, cv = uv ? uv.getY(i2) : 0;
-        if (flipWinding) {
-          pushTri(xVal, aY, aZ, au, av, xVal, cY, cZ, cu, cv, xVal, bY, bZ, bu, bv);
-        } else {
+        const wantPosX = flipWinding;
+        const nx = (bY - aY) * (cZ - aZ) - (bZ - aZ) * (cY - aY);
+        if ((wantPosX && nx >= 0) || (!wantPosX && nx <= 0)) {
           pushTri(xVal, aY, aZ, au, av, xVal, bY, bZ, bu, bv, xVal, cY, cZ, cu, cv);
+        } else {
+          pushTri(xVal, aY, aZ, au, av, xVal, cY, cZ, cu, cv, xVal, bY, bZ, bu, bv);
         }
       }
       sg.dispose();
@@ -1818,6 +1847,64 @@ const GeometryFactory = (() => {
 
     addSidePlate(-hw, holesLeft, false);
     addSidePlate(hw, holesRight, true);
+
+    // 3. Optional open vertical pushrod passage punching both bottom & top head decks
+    if (verticalHole) {
+      const addDeckWithHole = (yVal, zSpan, faceUp) => {
+        const sh = new THREE.Shape();
+        sh.moveTo(-hw, -zSpan);
+        sh.lineTo(hw, -zSpan);
+        sh.lineTo(hw, zSpan);
+        sh.lineTo(-hw, zSpan);
+        sh.closePath();
+
+        const hole = new THREE.Path();
+        hole.moveTo(verticalHole.xMin, -verticalHole.zMax);
+        hole.lineTo(verticalHole.xMin, -verticalHole.zMin);
+        hole.lineTo(verticalHole.xMax, -verticalHole.zMin);
+        hole.lineTo(verticalHole.xMax, -verticalHole.zMax);
+        hole.closePath();
+        sh.holes.push(hole);
+
+        const sg = new THREE.ShapeGeometry(sh, 12);
+        const p = sg.attributes.position;
+        const uv = sg.attributes.uv;
+        const idx = sg.index;
+        const cnt = idx ? idx.count : p.count;
+        for (let t = 0; t < cnt; t += 3) {
+          const i0 = idx ? idx.getX(t) : t;
+          const i1 = idx ? idx.getX(t + 1) : t + 1;
+          const i2 = idx ? idx.getX(t + 2) : t + 2;
+          const ax = p.getX(i0), az = -p.getY(i0), au = uv ? uv.getX(i0) : 0, av = uv ? uv.getY(i0) : 0;
+          const bx = p.getX(i1), bz = -p.getY(i1), bu = uv ? uv.getX(i1) : 0, bv = uv ? uv.getY(i1) : 0;
+          const cx = p.getX(i2), cz = -p.getY(i2), cu = uv ? uv.getX(i2) : 0, cv = uv ? uv.getY(i2) : 0;
+          const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+          if ((faceUp && ny >= 0) || (!faceUp && ny <= 0)) {
+            pushTri(ax, yVal, az, au, av, bx, yVal, bz, bu, bv, cx, yVal, cz, cu, cv);
+          } else {
+            pushTri(ax, yVal, az, au, av, cx, yVal, cz, cu, cv, bx, yVal, bz, bu, bv);
+          }
+        }
+        sg.dispose();
+      };
+
+      addDeckWithHole(hh, hd - rTop, true);
+      addDeckWithHole(-hh, hd - rBot, false);
+
+      // Vertical inner tunnel walls around pushrod shaft (facing inward; X-walls carry port holes)
+      const vx0 = verticalHole.xMin, vx1 = verticalHole.xMax;
+      const vz0 = verticalHole.zMin, vz1 = verticalHole.zMax;
+      // Front inner wall at z = vz1 (normal -Z)
+      pushTri(vx0, -hh, vz1, 0, 0, vx0, hh, vz1, 0, 1, vx1, -hh, vz1, 1, 0);
+      pushTri(vx1, -hh, vz1, 1, 0, vx0, hh, vz1, 0, 1, vx1, hh, vz1, 1, 1);
+      // Rear inner wall at z = vz0 (normal +Z)
+      pushTri(vx0, -hh, vz0, 0, 0, vx1, -hh, vz0, 1, 0, vx0, hh, vz0, 0, 1);
+      pushTri(vx1, -hh, vz0, 1, 0, vx1, hh, vz0, 1, 1, vx0, hh, vz0, 0, 1);
+      // Left (normal +X) and Right (normal -X) tunnel walls with intake port clearance
+      const pHoles = verticalHole.portHoles || [];
+      addSidePlate(vx0, pHoles, true, vz0, vz1);
+      addSidePlate(vx1, pHoles, false, vz0, vz1);
+    }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -2096,11 +2183,11 @@ const GeometryFactory = (() => {
     return geo;
   }
 
-  function createCutawayHeadDeckGeometry(xMin, xMax, boreR, zBack, height = 0.16) {
-    // Solid lower head deck wings bridging zBack..0 cleanly outside bore semi-circle
+  function createCutawayHeadDeckGeometry(xMin, xMax, boreR, zBack, height = 0.16, ohvLeftStart = null) {
+    // Solid lower head deck wings bridging zBack..0 cleanly outside bore semi-circle (and leaving OHV pushrod shaft open)
     const r = boreR + 0.02;
     const zAbs = Math.abs(zBack);
-    const lxMin = Math.min(xMin, -r - 0.05);
+    const lxMin = ohvLeftStart !== null ? Math.min(ohvLeftStart, -r - 0.02) : Math.min(xMin, -r - 0.05);
     const rxMax = Math.max(xMax, r + 0.05);
     const aInt = Math.asin(Math.min(0.96, zAbs / r));
     const xInt = r * Math.cos(aInt);
@@ -2127,6 +2214,57 @@ const GeometryFactory = (() => {
     });
     // RotateX(-PI/2) maps 2D (x, y_2d in [0, zAbs]) -> 3D (x, z_extrude, -y_2d in [-zAbs, 0])
     geo.rotateX(-Math.PI / 2);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  function createOpenGalleryGeometry({ xMin, xMax, inX0, inX1, zMin, zMax, inZ0, inZ1, height, isCutaway }) {
+    // Open-ended hollow vertical pushrod sleeve connecting crankcase & cylinder head with ZERO top or bottom closing plates
+    const positions = [];
+    const uvs = [];
+    const pushQuad = (ax, az, bx, bz) => {
+      positions.push(
+        ax, 0, az, bx, 0, bz, bx, height, bz,
+        ax, 0, az, bx, height, bz, ax, height, az
+      );
+      uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    };
+
+    if (isCutaway) {
+      // Single continuous open-top, open-bottom, open-front (+Z) U-shaped trough loop (right-hand outward normals)
+      const pts = [
+        [xMin, 0],
+        [inX0, 0],
+        [inX0, inZ0],
+        [inX1, inZ0],
+        [inX1, 0],
+        [xMax, 0],
+        [xMax, zMin],
+        [xMin, zMin]
+      ];
+      for (let i = 0; i < pts.length; i++) {
+        const [ax, az] = pts[i];
+        const [bx, bz] = pts[(i + 1) % pts.length];
+        pushQuad(ax, az, bx, bz);
+      }
+    } else {
+      const outer = [[xMin, zMax], [xMax, zMax], [xMax, zMin], [xMin, zMin]];
+      for (let i = 0; i < 4; i++) {
+        const [ax, az] = outer[i];
+        const [bx, bz] = outer[(i + 1) % 4];
+        pushQuad(ax, az, bx, bz);
+      }
+      const inner = [[inX0, inZ0], [inX1, inZ0], [inX1, inZ1], [inX0, inZ1]];
+      for (let i = 0; i < 4; i++) {
+        const [ax, az] = inner[i];
+        const [bx, bz] = inner[(i + 1) % 4];
+        pushQuad(ax, az, bx, bz);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.computeVertexNormals();
     return geo;
   }
@@ -2384,9 +2522,12 @@ const GeometryFactory = (() => {
         const ax = p.getX(i0), az = -p.getY(i0), au = u ? u.getX(i0) : 0, av = u ? u.getY(i0) : 0;
         const bx = p.getX(i1), bz = -p.getY(i1), bu = u ? u.getX(i1) : 0, bv = u ? u.getY(i1) : 0;
         const cx = p.getX(i2), cz = -p.getY(i2), cu = u ? u.getX(i2) : 0, cv = u ? u.getY(i2) : 0;
-        // ShapeGeometry winding is CCW in (x, v) = CW in (x, z), whose cross in XZ gives +Y when reversed
-        if (faceUp) pushTri(ax, yVal, az, au, av, cx, yVal, cz, cu, cv, bx, yVal, bz, bu, bv);
-        else pushTri(ax, yVal, az, au, av, bx, yVal, bz, bu, bv, cx, yVal, cz, cu, cv);
+        const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+        if ((faceUp && ny >= 0) || (!faceUp && ny <= 0)) {
+          pushTri(ax, yVal, az, au, av, bx, yVal, bz, bu, bv, cx, yVal, cz, cu, cv);
+        } else {
+          pushTri(ax, yVal, az, au, av, cx, yVal, cz, cu, cv, bx, yVal, bz, bu, bv);
+        }
       }
       sg.dispose();
     };
@@ -2450,8 +2591,8 @@ const GeometryFactory = (() => {
       const gx0 = ohvHole.xMin, gx1 = ohvHole.xMax;
       const gz0 = ohvHole.zMin, gz1 = isCutaway ? 0 : ohvHole.zMax;
       const pushQuadIn = (ax, az, bx, bz) => {
-        pushTri(ax, yCeil, az, 0, 0, ax, yTop, az, 0, 1, bx, yCeil, bz, 1, 0);
-        pushTri(bx, yCeil, bz, 1, 0, ax, yTop, az, 0, 1, bx, yTop, bz, 1, 1);
+        pushTri(ax, yCeil, az, 0, 0, bx, yCeil, bz, 1, 0, ax, yTop, az, 0, 1);
+        pushTri(bx, yCeil, bz, 1, 0, bx, yTop, bz, 1, 1, ax, yTop, az, 0, 1);
       };
       pushQuadIn(gx0, gz0, gx1, gz0);
       pushQuadIn(gx1, gz0, gx1, gz1);
@@ -2573,6 +2714,7 @@ const GeometryFactory = (() => {
     createDomedCoverGeometry,
     createHollowedHeadGeometry,
     createCutawayHeadDeckGeometry,
+    createOpenGalleryGeometry,
     createPortBoreGeometry,
     createCutawayPortChannelGeometry,
     createTimingBeltCurveMesh,
@@ -2806,18 +2948,42 @@ const EngineBlockSystem = (() => {
     // Wider, sculpted & hollow Crankcase Chamber on ALL sides (-X, +X, -Z, +Z) vs cylinder block & cooling fins
     const finOuterR = boreR + 0.34;
     const wallThick = 0.16;
-    const minCaseHalfX = config === 'OHV'
-      ? Math.max(finOuterR + 0.36, r + 0.58, boreR + 1.08)
-      : Math.max(finOuterR + 0.36, r + 0.58);
-    const outerHalfW = minCaseHalfX;
-    const bayHalfW = outerHalfW - wallThick;
     const sumpH = 0.16;
     const sumpTopY = -Math.max(1.22, r + 0.36);
     const sumpBotY = sumpTopY - sumpH;
     const caseTopY = blockBottomY - 0.002; // slight offset eliminates Top/Bottom coplanar Z-fighting with sleeve
     const shoulderY = Math.max(sumpTopY + 0.42, caseTopY - 0.34);
-    const caseZMin = -(finOuterR + 0.16);
-    const caseZMax = isCutaway ? 0.0 : (finOuterR + 0.16);
+    const yCeil = caseTopY - 0.14;
+
+    // Crankshaft counterweight & big-end sweep radius (matches CrankPistonSystem)
+    const crankBayHalfW = Math.max(finOuterR + 0.36, r + 0.58) - 0.16;
+    const cwR = Math.min(Math.abs(sumpTopY) - 0.12, crankBayHalfW - 0.12, Math.max(0.36, yPistonBottomBDC - 0.08));
+    const crankSweepR = Math.max(cwR, r + 0.24);
+
+    // For OHV: house camshaft, cam lobes, timing gears (1:2 compact), and timing chain cleanly INSIDE crankcase
+    const ohvCamBaseR = 0.17;
+    const ohvCrankGearR = 0.18;
+    const ohvCamGearR = 0.36;
+    const ohvTimingZ = 0.72;
+    const ohvMaxCamLiftW = ((params.maxValveLift || 10.5) / Math.max(1.0, params.rockerRatio || 1.5)) * 0.02;
+    const ohvLobeMaxR = ohvCamBaseR + ohvMaxCamLiftW;
+    const ohvCamEnvR = Math.max(ohvCamGearR, ohvLobeMaxR);
+    const ohvCamY = THREE.MathUtils.clamp(yCeil - ohvCamEnvR - 0.16, -0.24, 0.46);
+    const ohvMinRadFromCrank = crankSweepR + ohvLobeMaxR + 0.14;
+    const ohvReqXFromCrank = Math.sqrt(Math.max(0, ohvMinRadFromCrank * ohvMinRadFromCrank - ohvCamY * ohvCamY));
+    const ohvReqXClearFins = finOuterR + 0.38;
+    const ohvCamX = -Math.max(ohvReqXFromCrank, ohvReqXClearFins);
+    const ohvCupTargetX = -(finOuterR + 0.14);
+    const ohvTopXLeft = Math.min(-(boreR + 1.04), ohvCamX - 0.40);
+
+    const minCaseHalfX = config === 'OHV'
+      ? Math.max(finOuterR + 0.36, r + 0.58, Math.abs(ohvCamX) + ohvCamEnvR + 0.18 + wallThick, Math.abs(ohvTopXLeft) + 0.16)
+      : Math.max(finOuterR + 0.36, r + 0.58);
+    const outerHalfW = minCaseHalfX;
+    const bayHalfW = outerHalfW - wallThick;
+    const halfCaseZ = config === 'OHV' ? Math.max(finOuterR + 0.16, 1.18) : (finOuterR + 0.16);
+    const caseZMin = -halfCaseZ;
+    const caseZMax = isCutaway ? 0.0 : halfCaseZ;
     const capThick = 0.16;
     const bodyZStart = caseZMin + capThick;
     const bodyZEnd = isCutaway ? 0.0 : (caseZMax - capThick);
@@ -2856,7 +3022,11 @@ const EngineBlockSystem = (() => {
     const crankcaseTub = new THREE.Mesh(tubGeo, MaterialLibrary.get('castIronBlock'));
     crankcaseGroup.add(markShell(crankcaseTub));
 
-    const ohvHole = null;
+    const ohvPassX0 = ohvCamX - 0.16;
+    const ohvPassX1 = Math.min(-(finOuterR + 0.12), Math.max(ohvCamX + 0.16, ohvCupTargetX + 0.06));
+    const ohvHole = config === 'OHV'
+      ? { xMin: ohvPassX0, xMax: ohvPassX1, zMin: -0.44, zMax: 0.44 }
+      : null;
     const roofGeo = GeometryFactory.createCrankcaseRoofGeometry({
       outerHalfW,
       bayHalfW,
@@ -2868,7 +3038,7 @@ const EngineBlockSystem = (() => {
       yTop: caseTopY,
       boreR,
       sleeveOuterR: boreR + 0.20,
-      topXLeft: config === 'OHV' ? -(boreR + 1.04) : -(boreR + 0.34),
+      topXLeft: config === 'OHV' ? ohvTopXLeft : -(boreR + 0.34),
       topXRight: boreR + 0.34,
       topZ: boreR + 0.34,
       ohvHole,
@@ -2946,16 +3116,34 @@ const EngineBlockSystem = (() => {
     markShell(sleeveMesh);
     group.add(sleeveMesh);
 
-    // OHV side pushrod & cam gallery housing seated cleanly above sealed crankcase roof
+    // OHV open-ended hollow pushrod tunnel connecting crankcase cavity & head cavity with zero top/bottom dividing caps
     if (config === 'OHV') {
       const galBotY = blockBottomY;
       const galH = Math.max(0.4, yDeck - galBotY);
-      const galDepth = isCutaway ? 0.38 : Math.max(1.24, finOuterR * 1.12);
+      const galInX0 = ohvPassX0;
+      const galInX1 = ohvPassX1;
+      const galInZ0 = -0.44;
+      const galInZ1 = 0.44;
+      const galOutX0 = galInX0 - 0.09;
+      const galOutX1 = Math.min(-(finOuterR + 0.04), galInX1 + 0.08);
+      const galOutZ0 = galInZ0 - 0.09;
+      const galOutZ1 = galInZ1 + 0.09;
       const gallery = new THREE.Mesh(
-        GeometryFactory.createRoundedBoxGeometry(0.56, galH, galDepth, 0.12, 0.025),
+        GeometryFactory.createOpenGalleryGeometry({
+          xMin: galOutX0,
+          xMax: galOutX1,
+          inX0: galInX0,
+          inX1: galInX1,
+          zMin: galOutZ0,
+          zMax: galOutZ1,
+          inZ0: galInZ0,
+          inZ1: galInZ1,
+          height: galH,
+          isCutaway
+        }),
         MaterialLibrary.get('castIronBlock')
       );
-      gallery.position.set(-boreR - 0.62, galBotY + galH / 2, isCutaway ? -0.64 : 0);
+      gallery.position.set(0, galBotY, 0);
       markShell(gallery);
       group.add(gallery);
     }
@@ -2965,12 +3153,12 @@ const EngineBlockSystem = (() => {
     headGroup.position.set(0, yDeck, 0);
     headGroup.userData = { baseY: yDeck, explodedY: yDeck + 0.62 };
 
+    const headCenterX = config === 'OHV' ? -0.28 : 0;
     const headW = config === 'OHV'
-      ? Math.max(3.04, finOuterR * 2 + 0.72)
+      ? Math.max(3.04, finOuterR * 2 + 0.72, (Math.abs(ohvCamX) + 0.34 + headCenterX) * 2)
       : (config === 'DOHC' ? Math.max(3.16, finOuterR * 2 + 0.68) : Math.max(2.72, finOuterR * 2 + 0.32));
     const headH = config === 'OHV' ? 1.12 : 1.35;
     const headD = Math.max(2.04, finOuterR * 2 + 0.07);
-    const headCenterX = config === 'OHV' ? -0.26 : 0;
     const headCenterY = headH / 2; // Flush with yDeck (zero gap between cylinder block and head)
     const xLeft = headCenterX - headW / 2;
     const xRight = headCenterX + headW / 2;
@@ -2998,6 +3186,15 @@ const EngineBlockSystem = (() => {
     let leftFlankW = 0;
     let rightFlankW = 0;
     const cutZRearEdge = -0.44;
+    const ohvHeadVerticalHole = config === 'OHV'
+      ? {
+          xMin: ohvPassX0 - headCenterX,
+          xMax: ohvPassX1 - headCenterX,
+          zMin: -0.44,
+          zMax: 0.44,
+          portHoles: holesInLocal
+        }
+      : null;
 
     if (isCutaway) {
       // Solid sectioned cutaway cylinder head seated flush at y=0 (yDeck)
@@ -3013,7 +3210,7 @@ const EngineBlockSystem = (() => {
       headGroup.add(rearBody);
 
       leftFlankW = config === 'OHV'
-        ? 0.28
+        ? Math.max(0.16, ohvPassX0 - xLeft)
         : Math.min(0.44, Math.max(0.28, (-xLeft) - (boreR + 0.05)));
       rightFlankW = Math.min(0.44, Math.max(0.28, xRight - (boreR + 0.05)));
       const flankD = 0.88;
@@ -3044,7 +3241,8 @@ const EngineBlockSystem = (() => {
           xRight - rightFlankW + 0.02,
           boreR,
           cutZRearEdge,
-          0.16
+          0.16,
+          config === 'OHV' ? ohvPassX1 : null
         ),
         MaterialLibrary.get('aluminumHead')
       );
@@ -3054,7 +3252,7 @@ const EngineBlockSystem = (() => {
       headGroup.add(deckBridge);
     } else {
       const headBody = new THREE.Mesh(
-        GeometryFactory.createHollowedHeadGeometry(headW, headH, headD, 0.18, holesInLocal, holesExLocal),
+        GeometryFactory.createHollowedHeadGeometry(headW, headH, headD, 0.18, holesInLocal, holesExLocal, ohvHeadVerticalHole),
         MaterialLibrary.get('aluminumHead')
       );
       headBody.position.set(headCenterX, headCenterY, 0);
@@ -3439,7 +3637,14 @@ const EngineBlockSystem = (() => {
       yBlockBottom: blockBottomY,
       boreR,
       clearanceH,
-      strokeWorld: r * 2
+      strokeWorld: r * 2,
+      ohvCamX,
+      ohvCamY,
+      ohvTimingZ,
+      ohvCamBaseR,
+      ohvCrankGearR,
+      ohvCamGearR,
+      ohvCupTargetX
     };
   }
 
@@ -4587,15 +4792,15 @@ const RockerFollowerSystem = (() => {
    PUBLIC API: buildTimingDrive(), updateTimingDrive()
    ========================================================== */
 const TimingSystem = (() => {
-  function buildTimingDrive({ crankPos, camPositions, idlerPos = null, beltMode = false, zOffset = 0.86 }) {
+  function buildTimingDrive({ crankPos, camPositions, idlerPos = null, beltMode = false, zOffset = 0.86, crankR = 0.24, camR = 0.48 }) {
     const group = new THREE.Group();
     group.name = 'TimingSystemGroup';
 
-    const crankR = 0.24;
-    const camR = 0.48; // Exact 2:1 radius & tooth count (18 vs 36 teeth)
+    const crankTeeth = Math.max(12, Math.round(crankR * 75));
+    const camTeeth = crankTeeth * 2; // Exact 2:1 radius & tooth count
 
     const crankGear = new THREE.Mesh(
-      GeometryFactory.createGearGeometry(crankR, 18, 0.10, 0.09),
+      GeometryFactory.createGearGeometry(crankR, crankTeeth, 0.10, 0.09),
       MaterialLibrary.get('forgedSteel')
     );
     crankGear.position.set(crankPos.x, crankPos.y, zOffset);
@@ -4604,7 +4809,7 @@ const TimingSystem = (() => {
 
     const camGears = camPositions.map(cp => {
       const g = new THREE.Mesh(
-        GeometryFactory.createGearGeometry(camR, 36, 0.10, 0.11),
+        GeometryFactory.createGearGeometry(camR, camTeeth, 0.10, 0.11),
         MaterialLibrary.get('forgedSteel')
       );
       g.position.set(cp.x, cp.y, zOffset);
@@ -4744,21 +4949,21 @@ const OHVMechanism = (() => {
     blockSys = EngineBlockSystem.buildAssembly('OHV', params, isCutaway);
     root.add(blockSys.group);
 
-    // Keep timing gears and chain completely clear in front of widened crankcase, fins, and head
-    const timingZ = Math.max(1.54, blockSys.boreR + 0.68);
+    // Keep OHV timing gears and chain cleanly inside crankcase cavity (clear of counterweights & walls)
+    const timingZ = blockSys.ohvTimingZ;
 
     crankSys = CrankPistonSystem.buildAssembly(params, timingZ);
     root.add(crankSys.group);
 
-    // Block-mounted camshaft elevated cleanly above sealed crankcase roof and outside cylinder block/fins
+    // Block-mounted camshaft housed cleanly inside crankcase with full counterweight & block clearance
     const ratio = Math.max(1.0, params.rockerRatio);
     const maxCamLiftWorld = (params.maxValveLift / ratio) * 0.02;
-    const baseR = 0.21;
-    camX = -(blockSys.boreR + 0.62);
-    camY = blockSys.yBlockBottom + baseR + maxCamLiftWorld + 0.14;
+    const baseR = blockSys.ohvCamBaseR;
+    camX = blockSys.ohvCamX;
+    camY = blockSys.ohvCamY;
 
     camGroup = CamshaftSystem.buildCamshaft({
-      x: camX, y: camY, length: 1.75, frontTimingZ: timingZ, baseRadius: baseR, maxCamLiftWorld,
+      x: camX, y: camY, length: 1.48, frontTimingZ: timingZ, baseRadius: baseR, maxCamLiftWorld,
       lobes: [
         { type: 'intake', z: zIn, dirAngle: Math.PI / 2, width: 0.16 },
         { type: 'exhaust', z: zEx, dirAngle: Math.PI / 2, width: 0.16 }
@@ -4767,11 +4972,12 @@ const OHVMechanism = (() => {
     });
     root.add(camGroup);
 
-    // Timing Drive (clear in front of cylinder block & fins)
+    // Timing Drive (compact 1:2 gears & chain inside crankcase)
     timingSys = TimingSystem.buildTimingDrive({
       crankPos: new THREE.Vector2(0, 0),
       camPositions: [new THREE.Vector2(camX, camY)],
-      beltMode: false, zOffset: timingZ
+      beltMode: false, zOffset: timingZ,
+      crankR: blockSys.ohvCrankGearR, camR: blockSys.ohvCamGearR
     });
     root.add(timingSys.group);
 
@@ -4795,8 +5001,9 @@ const OHVMechanism = (() => {
     });
     root.add(valveIn.unit, valveEx.unit);
 
-    // Overhead Rocker Shaft & Rocker Arms (bore-scaled pivot keeps pushrods clear of fins & block)
-    rockerPivotX = -(blockSys.boreR * 0.60 + 0.12);
+    // Overhead Rocker Shaft & Rocker Arms (keeps pushrods strictly outside cylinder block & cooling fins at any ratio)
+    const maxPivotForClearPushrod = (blockSys.ohvCupTargetX + (valveX + 0.06) / ratio) / (1 + 1 / ratio);
+    rockerPivotX = Math.min(-(blockSys.boreR * 0.66 + 0.12), maxPivotForClearPushrod);
     rockerPivotY = seatY + 1.38;
     const armRight = (valveX + 0.06) - rockerPivotX;
     const armLeft = armRight / ratio;                 // Exact lever ratio!
@@ -4842,7 +5049,7 @@ const OHVMechanism = (() => {
     CamshaftSystem.updateCamshaft(camGroup, crankAngleDeg, camKin.effectiveShift);
     TimingSystem.updateTimingDrive(timingSys, crankAngleDeg, camKin.effectiveShift, explodedFactor, faults.slackChain);
 
-    const baseR = 0.21;
+    const baseR = blockSys.ohvCamBaseR;
     const inCamLiftW = camKin.intakeCamLiftMm * 0.02;
     const exCamLiftW = camKin.exhaustCamLiftMm * 0.02;
 
@@ -5581,11 +5788,14 @@ const InteractionSystem = (() => {
     const { renderer } = RendererSystem.getContext();
     const dom = renderer.domElement;
 
+    dom.style.cursor = 'grab';
     dom.addEventListener('pointerdown', (e) => {
       downPos = { x: e.clientX, y: e.clientY };
+      dom.style.cursor = 'grabbing';
     });
 
     dom.addEventListener('pointerup', (e) => {
+      dom.style.cursor = 'grab';
       const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
       if (dist > 6) return; // Was an orbit drag
       const hit = findHitComponent(e);
@@ -5612,12 +5822,8 @@ const InteractionSystem = (() => {
       UIManager.switchRightTab('cad', true);
     });
 
-    dom.addEventListener('pointermove', (e) => {
-      const now = performance.now();
-      if (now - lastHoverCheck < 55) return;
-      lastHoverCheck = now;
-      const hit = findHitComponent(e);
-      dom.style.cursor = hit ? 'pointer' : 'grab';
+    dom.addEventListener('pointerleave', () => {
+      dom.style.cursor = 'grab';
     });
 
     document.getElementById('labels-overlay').addEventListener('click', (e) => {
